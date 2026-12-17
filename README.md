@@ -1,61 +1,60 @@
 # ci-workflows
 
-Gemeinsame GitHub Actions für die Docker-Image-Repos. Ziel: Sicherheitsfixes
-in Basis-Images und Debian-Paketen landen in den eigenen Images, ohne auf ein
-neues Release der eigentlichen Software zu warten.
+Shared GitHub Actions for the Docker image repositories. Goal: security fixes
+in base images and Debian packages reach the published images without waiting
+for a new release of the software itself.
 
-## Wie es funktioniert
+## How it works
 
-Ein Image wird nicht nur gebaut, wenn sich die eigene Software ändert, sondern
-auch, wenn
+An image is rebuilt not only when its own software changes, but also when
 
-1. **das Basis-Image upstream neu gebaut wurde** (z. B. `nextcloud:33.0.3-apache`
-   mit neuem PHP, `python:3.14-slim` mit neuem Python oder OpenSSL), oder
-2. **Debian-Sicherheitsupdates im veröffentlichten Image anstehen** – sofern das
-   Dockerfile `apt-get upgrade` ausführt, ein Neubau sie also wirklich einspielt.
+1. **the base image was rebuilt upstream** (e.g. `nextcloud:33.0.3-apache`
+   with a new PHP, `python:3.14-slim` with a new Python or OpenSSL), or
+2. **Debian security updates are pending in the published image** — provided
+   the Dockerfile runs `apt-get upgrade`, so a rebuild actually installs them.
 
-| Action | Wo | Aufgabe |
+| Action | Used in | Does |
 |---|---|---|
-| [`actions/base-image`](actions/base-image/action.yml) | Build-Workflow | Ermittelt das Basis-Image der finalen Stage samt Digest und liefert Labels dafür |
-| [`actions/image-freshness`](actions/image-freshness/action.yml) | Check-Workflow | Vergleicht die Labels mit Upstream, prüft per `apt-get -s upgrade` auf Sicherheitsupdates und startet bei Bedarf den Build-Workflow neu |
+| [`actions/base-image`](actions/base-image/action.yml) | build workflow | Resolves the final stage's base image and its digest and returns labels for them |
+| [`actions/image-freshness`](actions/image-freshness/action.yml) | check workflow | Compares the labels with upstream, checks for security updates via `apt-get -s upgrade` and dispatches the build workflow when needed |
 
 ### Labels
 
-| Label | Inhalt |
+| Label | Content |
 |---|---|
-| `org.opencontainers.image.base.name` | Basis-Image, voll qualifiziert (`docker.io/library/debian:stable-slim`) |
-| `org.opencontainers.image.base.digest` | Digest des Basis-Manifests für `linux/amd64` |
-| `io.github.anym001.ci.apt-upgrade` | `true`, wenn die finale Stage `apt-get upgrade` ausführt |
+| `org.opencontainers.image.base.name` | Base image, fully qualified (`docker.io/library/debian:stable-slim`) |
+| `org.opencontainers.image.base.digest` | Digest of the base manifest for `linux/amd64` |
+| `io.github.anym001.ci.apt-upgrade` | `true` if the final stage runs `apt-get upgrade` |
 
-Ein Image ohne diese Labels (vor der Einführung gebaut) wird einmalig neu gebaut.
+An image without these labels (built before adoption) is rebuilt once.
 
-### Sicherheitsupdates prüfen
+### Checking for security updates
 
-Der Check startet das veröffentlichte Image kurz als root und simuliert ein Upgrade:
+The check briefly starts the published image as root and simulates an upgrade:
 
 ```sh
-apt-get update && apt-get -s upgrade   # -s: nur simulieren, nichts installieren
+apt-get update && apt-get -s upgrade   # -s: simulate only, install nothing
 ```
 
-Zeilen mit `-security` in der Quelle (z. B. `Debian-Security:13/stable-security`)
-sind Sicherheitsupdates. Gibt es welche, wird neu gebaut – außer das Image ist
-jünger als `min-age-hours` (Schutz gegen Neubau-Schleifen, wenn ein Mirror
-hinterherhinkt). Führt das Dockerfile kein `apt-get upgrade` aus, gibt es nur eine
-Warnung, weil ein Neubau nichts ändern würde.
+Lines with `-security` in their source (e.g. `Debian-Security:13/stable-security`)
+are security updates. If there are any, the image is rebuilt — unless it is
+younger than `min-age-hours` (guards against rebuild loops while a mirror lags
+behind). If the Dockerfile does not run `apt-get upgrade`, the check only warns,
+because a rebuild would change nothing.
 
-## Einbinden
+## Usage
 
-### 1. Build-Workflow
+### 1. Build workflow
 
-Der Build-Workflow muss per `workflow_dispatch` diese Eingaben annehmen:
+The build workflow must accept these `workflow_dispatch` inputs:
 
-| Input | Inhalt |
+| Input | Content |
 |---|---|
-| `VERSION` | Release-Tag, z. B. `v33.0.3` |
-| `LATEST` | `true`, wenn es das neueste Release ist |
-| `REBUILD` | `true` bei einem Neubau: kein Cache, kein neues GitHub-Release |
+| `VERSION` | Release tag, e.g. `v33.0.3` |
+| `LATEST` | `true` if it is the newest release |
+| `REBUILD` | `true` for a rebuild: no cache, no new GitHub release |
 
-Vor dem Build das Basis-Image auflösen und die Labels übergeben:
+Resolve the base image before the build and pass the labels on:
 
 ```yaml
       - name: Resolve base image
@@ -69,13 +68,13 @@ Vor dem Build das Basis-Image auflösen und die Labels übergeben:
       - uses: docker/build-push-action@...
         with:
           pull: true
-          no-cache: true            # sonst überspringt der Cache apt-get upgrade
+          no-cache: true            # otherwise the cache skips apt-get upgrade
           labels: |
             org.opencontainers.image.version=...
             ${{ steps.base.outputs.labels }}
 ```
 
-Im Dockerfile (finale Stage):
+In the Dockerfile (final stage):
 
 ```dockerfile
 RUN apt-get update \
@@ -84,7 +83,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ```
 
-### 2. Check-Workflow `image-freshness.yml`
+### 2. Check workflow `image-freshness.yml`
 
 ```yaml
 name: Image freshness
@@ -92,8 +91,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: write    # Build-Workflow starten
-  packages: read    # Labels aus GHCR lesen
+  actions: write    # dispatch the build workflow
+  packages: read    # read labels from GHCR
 jobs:
   freshness:
     runs-on: ubuntu-latest
@@ -102,26 +101,29 @@ jobs:
         with:
           image: ghcr.io/${{ github.repository }}
           build-workflow: build-docker.yml
-          track: per-major   # oder latest
+          track: per-major   # or latest
 ```
 
-Geprüft werden die veröffentlichten Releases des Repos (ohne Pre-Releases): bei
-`latest` das neueste, bei `per-major` das neueste je Hauptversion. Der
-Image-Tag ist der Release-Tag ohne führendes `v`.
+The check covers the repository's published releases (no pre-releases): the
+newest one with `latest`, the newest per major version with `per-major`. The
+image tag is the release tag without a leading `v`.
 
-Gestartet wird der Check vom Homeserver (`github_release_check` in mos-scripts),
-nicht per GitHub-Cron, weil GitHub den nach 60 Tagen ohne Aktivität abschaltet.
+The check workflow has no `schedule` trigger on purpose: GitHub disables
+scheduled workflows after 60 days without repository activity. Dispatch it
+from an external scheduler instead, via
+`POST /repos/{owner}/{repo}/actions/workflows/image-freshness.yml/dispatches`
+with a token that has *Actions: read and write* on the repository.
 
-## Voraussetzungen
+## Requirements
 
-- **Dieses Repo muss öffentlich sein**, sonst können öffentliche Repos die
-  Actions nicht verwenden.
-- Basis-Images auf Debian/Ubuntu-Basis für den apt-Check; andere werden nur auf
-  Basis-Änderungen geprüft.
-- Nur `linux/amd64` (die Images werden nur dafür gebaut).
+- **This repository must be public**, otherwise public repositories cannot use
+  its actions.
+- Debian/Ubuntu-based base images for the apt check; other images are only
+  checked for base image changes.
+- `linux/amd64` only (the images are only built for it).
 
 ## Tests
 
 ```sh
-bash tests/run.sh   # offline, skopeo/gh/docker sind gestubbt
+bash tests/run.sh   # offline; skopeo/gh/docker are stubbed
 ```
