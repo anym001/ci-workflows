@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Test stub: releases from $STUB_DIR/releases; dispatches logged to gh.log.
+set -euo pipefail
+if [[ "$*" == *"/releases"* ]]; then cat "$STUB_DIR/releases"; exit 0; fi
+echo "$*" >>"$STUB_DIR/gh.log"

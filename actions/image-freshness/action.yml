@@ -1,0 +1,46 @@
+name: Image freshness
+description: >
+  Rebuild published images when their base image changed upstream or Debian
+  security updates are pending inside them, by dispatching the repository's
+  build workflow with VERSION, LATEST and REBUILD=true.
+
+inputs:
+  image:
+    description: Image to check without tag, e.g. ghcr.io/owner/name. Tags are the release versions without a leading "v".
+    required: true
+  build-workflow:
+    description: Workflow file to dispatch for a rebuild, e.g. build-docker.yml.
+    required: true
+  track:
+    description: Which releases to check — "latest" (newest release) or "per-major" (newest release of each major version).
+    default: latest
+  ref:
+    description: Git ref to dispatch the build workflow on.
+    default: ${{ github.ref_name }}
+  min-age-hours:
+    description: Do not rebuild for pending security updates when the image is younger than this.
+    default: "12"
+  platform:
+    description: Platform whose base digest and packages are checked.
+    default: linux/amd64
+  dry-run:
+    description: Report only; dispatch nothing.
+    default: "false"
+  token:
+    description: Token with actions:write and packages:read on this repository.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        BUILD_WORKFLOW: ${{ inputs.build-workflow }}
+        TRACK: ${{ inputs.track }}
+        REF: ${{ inputs.ref }}
+        MIN_AGE_HOURS: ${{ inputs.min-age-hours }}
+        PLATFORM: ${{ inputs.platform }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/image-freshness.sh"
