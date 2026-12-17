@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Test stub: serves files from $STUB_DIR.
+set -euo pipefail
+args="$*"
+if [[ "$1" == manifest-digest ]]; then echo "sha256:$(sha256sum "$2" | cut -d' ' -f1)"; exit 0; fi
+if [[ "$args" == *--raw* ]]; then
+  [[ "$args" == *docker.io/library/python:3.14-slim* ]] && { cat "$STUB_DIR/base.raw"; exit 0; }
+  exit 1
+fi
+ref="${args##*docker://}"
+version="${ref##*:}"
+[[ -f "$STUB_DIR/image-$version.json" ]] || exit 1
+cat "$STUB_DIR/image-$version.json"
