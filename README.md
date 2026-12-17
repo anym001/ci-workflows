@@ -108,9 +108,11 @@ The check covers the repository's published releases (no pre-releases): the
 newest one with `latest`, the newest per major version with `per-major`. The
 image tag is the release tag without a leading `v`.
 
-The check is dispatched from the homeserver (`github_release_check` in
-unraid-scripts / mos-scripts), not by a GitHub cron, because GitHub disables
-scheduled workflows after 60 days without repository activity.
+The check workflow has no `schedule` trigger on purpose: GitHub disables
+scheduled workflows after 60 days without repository activity. Dispatch it
+from an external scheduler instead, via
+`POST /repos/{owner}/{repo}/actions/workflows/image-freshness.yml/dispatches`
+with a token that has *Actions: read and write* on the repository.
 
 ## Requirements
 

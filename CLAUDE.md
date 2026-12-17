@@ -39,11 +39,10 @@ expect them).
 | docker-electrs | `build-docker.yml` | `latest` |
 | pocketlog, healthlog, pocketlog-importer | `build.yml` | `latest` |
 
-The check workflows have no GitHub cron: `github_release_check` in
-unraid-scripts and mos-scripts dispatches them every 6 h (GitHub disables
-scheduled workflows after 60 days without repository activity). A new
-consumer also needs an entry in both scripts and access for the dispatch
-token.
+The check workflows have no GitHub cron (GitHub disables scheduled workflows
+after 60 days without repository activity); an external scheduler dispatches
+them. Its setup is not part of this repository — don't document it here. A
+new consumer must be added there as well.
 
 ## The contract (changing it is a breaking change)
 
