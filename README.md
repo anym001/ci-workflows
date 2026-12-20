@@ -18,6 +18,62 @@ An image is rebuilt not only when its own software changes, but also when
 | [`actions/base-image`](actions/base-image/action.yml) | build workflow | Resolves the final stage's base image and its digest and returns labels for them |
 | [`actions/image-freshness`](actions/image-freshness/action.yml) | check workflow | Compares the labels with upstream, checks for security updates via `apt-get -s upgrade` and dispatches the build workflow when needed |
 
+### Flow
+
+The consumer repository owns the Dockerfile and the workflows and builds the
+image. This repository only holds the logic: it checks, decides and
+dispatches the consumer's build. It never builds an image itself.
+
+```mermaid
+flowchart TB
+  subgraph S["External scheduler"]
+    cron["cron"]
+    pull["pull the updated image"]
+  end
+  subgraph F["Consumer repository"]
+    fw["image-freshness.yml<br/>parameters only"]
+    bw["build workflow<br/>VERSION, LATEST, REBUILD"]
+    img["docker build + push<br/>Dockerfile runs apt-get upgrade"]
+  end
+  subgraph C["ci-workflows"]
+    fa["image-freshness action"]
+    d1{"labels present?"}
+    d2{"base digest unchanged?"}
+    d3{"security updates pending?"}
+    d4{"apt-upgrade=true and<br/>older than min-age-hours?"}
+    ok["up to date"]
+    warn["warn / wait"]
+    ba["base-image action<br/>Dockerfile to labels"]
+  end
+  subgraph R["Registry"]
+    pub["published image"]
+    base["base image"]
+    out[":X.Y.Z with new labels"]
+  end
+  cron -- "workflow_dispatch" --> fw
+  fw -- "uses" --> fa
+  pub -. "labels, apt-get -s upgrade" .-> fa
+  fa --> d1
+  d1 -- "yes" --> d2
+  d1 -- "no" --> bw
+  d2 -- "yes" --> d3
+  d2 -- "no" --> bw
+  d3 -- "no" --> ok
+  d3 -- "yes" --> d4
+  d4 -- "yes" --> bw
+  d4 -- "no" --> warn
+  bw -- "uses" --> ba
+  base -. "digest" .-> ba
+  ba -- "labels" --> img
+  img -- "push" --> out
+  out -.-> pull
+```
+
+| Lives in | Files | Covers |
+|---|---|---|
+| Consumer repository | `Dockerfile`, build workflow, `image-freshness.yml` | everything specific to that image |
+| ci-workflows | `actions/base-image`, `actions/image-freshness`, `lib/`, `tests/` | everything shared by all images |
+
 ### Labels
 
 | Label | Content |
