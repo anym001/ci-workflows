@@ -74,6 +74,22 @@ flowchart TB
 | Consumer repository | `Dockerfile`, build workflow, `image-freshness.yml` | everything specific to that image |
 | ci-workflows | `actions/base-image`, `actions/image-freshness`, `lib/`, `tests/` | everything shared by all images |
 
+### What a rebuild does
+
+A rebuild replaces the published image of an existing release:
+
+- **Same version, new digest:** the tag stays (`:X.Y.Z`, and `:latest` for the newest
+  release). Pulling it again brings the security fixes.
+- **Fresh packages:** it uses the current base image and runs `apt-get upgrade` without the
+  build cache.
+- **No new GitHub release.**
+- **No test run** in the application repositories (healthlog, pocketlog, pocketlog-importer).
+  They build the code of the release tag, which passed the tests when it was released. Their
+  reusable test workflow would test the dispatching branch instead of the tag.
+
+To start one by hand, open **Actions → build workflow → Run workflow** and set `VERSION` to
+the release tag and `REBUILD` to `true`. Set `LATEST` to `true` only for the newest release.
+
 ### Labels
 
 | Label | Content |
